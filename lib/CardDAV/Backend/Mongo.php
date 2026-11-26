@@ -79,6 +79,7 @@ class Mongo extends \Sabre\CardDAV\Backend\AbstractBackend implements
             'displayname' => 1,
             'principaluri' => 1,
             'privilege' => 1,
+            'acl' => 1,
             'type' => 1,
             'state' => 1,
             'description' => 1,
@@ -93,6 +94,7 @@ class Mongo extends \Sabre\CardDAV\Backend\AbstractBackend implements
                 'id'  => (string)$row['_id'],
                 'uri' => $row['uri'],
                 'principaluri' => $row['principaluri'],
+                'acl' => $this->getValue($row, 'acl'),
                 '{DAV:}displayname' => $this->getTextValue($row, 'displayname'),
                 '{' . \Sabre\CardDAV\Plugin::NS_CARDDAV . '}addressbook-description' => $this->getTextValue($row, 'description'),
                 '{DAV:}acl' => $this->getValue($row, 'privilege', ['dav:read', 'dav:write']),
@@ -932,7 +934,8 @@ class Mongo extends \Sabre\CardDAV\Backend\AbstractBackend implements
                 'uri' => 1,
                 'synctoken' => 1,
                 'type' => 1,
-                'state' => 1
+                'state' => 1,
+                'acl' => 1
             ];
             $addressBookInstance = $collection->findOne($query, [ 'projection' => $projection ]);
 
@@ -955,7 +958,9 @@ class Mongo extends \Sabre\CardDAV\Backend\AbstractBackend implements
                 'share_href' => $this->getValue($row, 'share_href', \Sabre\HTTP\encodePath($row['principaluri'])),
                 'share_displayname' => $this->getValue($row, 'share_displayname', ''),
                 'share_owner' => $this->getValue($addressBookInstance, 'principaluri'),
-                'share_resource_uri' => $this->getValue($addressBookInstance, 'uri')
+                'share_resource_uri' => $this->getValue($addressBookInstance, 'uri'),
+                'source_acl' => $this->getValue($addressBookInstance, 'uri') === Esn::DOMAIN_MEMBERS_URI
+                    ? $this->getValue($addressBookInstance, 'acl') : null
             ];
 
             $addressBooks[] = $addressBook;
@@ -1298,6 +1303,13 @@ class Mongo extends \Sabre\CardDAV\Backend\AbstractBackend implements
         $query = [ '_id' => new \MongoDB\BSON\ObjectId($addressBookId) ];
 
         $collection->updateOne($query, [ '$set' => [ 'privilege' => $privileges ] ]);
+    }
+
+    function setAddressBookACL($addressBookId, array $acl) {
+        $this->db->selectCollection($this->addressBooksTableName)->updateOne(
+            ['_id' => new \MongoDB\BSON\ObjectId($addressBookId)],
+            ['$set' => ['acl' => $acl]]
+        );
     }
 
     protected function addChange($addressBookId, $objectUri, $operation) {

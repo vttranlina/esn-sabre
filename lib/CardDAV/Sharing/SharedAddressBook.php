@@ -10,6 +10,11 @@ use \ESN\CardDAV\ContactSort;
 #[\AllowDynamicProperties]
 class SharedAddressBook extends \Sabre\CardDAV\AddressBook implements \ESN\DAV\ISortableCollection, ISharedAddressBook, \ESN\CardDAV\IContactsPageAddressBook {
     function getACL() {
+        // A legacy delegation must not bypass the source directory's technical-only policy.
+        if (isset($this->addressBookInfo['source_acl'])) {
+            return array_map(fn($ace) => (array) $ace, (array) $this->addressBookInfo['source_acl']);
+        }
+
         $acl = [];
         $shareAccess = $this->getShareAccess();
 

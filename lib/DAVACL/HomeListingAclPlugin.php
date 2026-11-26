@@ -3,6 +3,9 @@
 namespace ESN\DAVACL;
 
 use Sabre\DAV;
+use Sabre\DAVACL\Exception\NoAbstract;
+use Sabre\DAVACL\Exception\NotRecognizedPrincipal;
+use Sabre\DAVACL\Exception\NotSupportedPrivilege;
 
 /**
  * Sabre's ACL plugin, leaving out of the listings of another user's calendar home or address book home the
@@ -19,6 +22,28 @@ use Sabre\DAV;
  */
 #[\AllowDynamicProperties]
 class HomeListingAclPlugin extends \Sabre\DAVACL\Plugin {
+    public function httpAcl(\Sabre\HTTP\RequestInterface $request, \Sabre\HTTP\ResponseInterface $response) {
+        $node = $this->server->tree->getNodeForPath($request->getPath());
+        if (!($node instanceof \ESN\CardDAV\Group\GroupAddressBook)
+            || $node->getName() !== \ESN\CardDAV\Backend\Esn::DOMAIN_MEMBERS_URI) {
+            return parent::httpAcl($request, $response);
+        }
+
+        // Sabre otherwise requires the synthetic admin ACE in the request and tries to resolve its URI.
+        // Admin privileges are implicit, not editable ACEs (RFC 3744 section 8.1). Authorization ran before this.
+        $adminPrincipals = $this->adminPrincipals;
+        try {
+            $this->adminPrincipals = [];
+            return parent::httpAcl($request, $response);
+        } catch (\Sabre\Xml\ParseException $error) {
+            throw new DAV\Exception\BadRequest($error->getMessage());
+        } catch (NotSupportedPrivilege | NotRecognizedPrincipal | NoAbstract $error) {
+            throw new Exception\AclPreconditionViolation($error);
+        } finally {
+            $this->adminPrincipals = $adminPrincipals;
+        }
+    }
+
     public function propFind(DAV\PropFind $propFind, DAV\INode $node) {
         if ($this->isUnreadableHomeChild($propFind->getPath())) {
             return false;

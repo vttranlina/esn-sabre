@@ -12,6 +12,11 @@ use ESN\DAV\Sharing\Plugin as SPlugin;
 #[\AllowDynamicProperties]
 class GroupAddressBook extends \ESN\CardDAV\AddressBook {
     function getACL() {
+        if ($this->getName() === \ESN\CardDAV\Backend\Esn::DOMAIN_MEMBERS_URI
+            && isset($this->addressBookInfo['acl'])) {
+            return array_map(fn($ace) => (array) $ace, (array) $this->addressBookInfo['acl']);
+        }
+
         $acl = [];
         $acl = $this->updateAclWithShareAccess($acl);
 
@@ -21,7 +26,23 @@ class GroupAddressBook extends \ESN\CardDAV\AddressBook {
 
         $acl = $this->updateAclWithAdministratorsRight($acl);
 
+        if ($this->getName() === \ESN\CardDAV\Backend\Esn::DOMAIN_MEMBERS_URI) {
+            // Technical tokens may replace these generated ACEs through the standard ACL method.
+            return array_map(fn($ace) => array_replace($ace, ['protected' => false]), $acl);
+        }
         return $acl;
+    }
+
+    public function setACL(array $acl) {
+        if ($this->getName() !== \ESN\CardDAV\Backend\Esn::DOMAIN_MEMBERS_URI) {
+            return parent::setACL($acl);
+        }
+        foreach ($acl as $ace) {
+            if (!empty($ace['protected'])) {
+                throw new \Sabre\DAVACL\Exception\AceConflict('Clients cannot create protected ACEs');
+            }
+        }
+        $this->carddavBackend->setAddressBookACL($this->addressBookInfo['id'], $acl);
     }
 
     function getProperties($properties) {

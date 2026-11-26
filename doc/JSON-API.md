@@ -460,6 +460,50 @@ contacts have status `404`. The new `sync-token` is returned for the next sync.
 The same `{DAV:}read` permissions as other JSON REPORT requests are enforced.
 
 
+## ACL /addressbooks/{domainId}/domain-members
+
+Uses the WebDAV `ACL` method and `DAV:acl` XML body from
+[RFC 3744 section 8.1](https://www.rfc-editor.org/rfc/rfc3744.html#section-8.1).
+Only a `TwakeCalendarToken` issued for the target domain may replace this book's ACL.
+Use `Content-Type: application/xml` and `Accept: application/xml`.
+
+To remove end-user access, including domain administrators and existing delegates:
+
+```xml
+<d:acl xmlns:d="DAV:"/>
+```
+
+To grant read access to domain members:
+
+```xml
+<d:acl xmlns:d="DAV:">
+  <d:ace>
+    <d:principal><d:href>/principals/domains/{domainId}</d:href></d:principal>
+    <d:grant><d:privilege><d:read/></d:privilege></d:grant>
+  </d:ace>
+</d:acl>
+```
+
+A successful replacement returns `200`. The supplied grant ACEs replace the editable
+ACL exactly; permissions can also be granted to individual principals in the domain.
+Read the current ACL with `PROPFIND` requesting `DAV:acl`. Sabre's implicit, protected
+technical-admin permissions remain in effect and must not be included in the request.
+Client-created protected ACEs are refused. Other ACL validation is handled by Sabre's
+standard ACL handler (including principal and supported-privilege checks).
+For this endpoint, unsupported or abstract privileges and unrecognized principals
+return `403` with the corresponding `DAV:error` condition, as required by RFC 3744
+section 8.1.1. Conflicting ACEs return `409`; malformed ACL XML returns `400`.
+
+To restore the exact previous permissions, save `DAV:acl` with `PROPFIND` before
+revocation and submit its editable ACEs again through `ACL`. Exclude ACEs containing
+`DAV:protected` or `DAV:inherited`. A domain-wide read grant alone does not restore
+additional administrator permissions that were present in the original ACL.
+
+Cards are preserved and technical-token synchronization continues with an empty ACL.
+Repeating the same ACL is idempotent. No `userSearchMode` setting is interpreted here:
+the caller applies an empty ACL for `limited`/`disabled` and a domain read grant for
+`enabled`. Existing books retain their generated ACL until first updated.
+
 ## POST /addressbooks/{addressbookHomeId}/{addressbookId}.json
 
 #### Publish an address book
